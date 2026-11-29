@@ -76,11 +76,15 @@ if '--no-mtf' not in sys.argv:
 log('Backtest day trade M5/M15 (liq.py) …')
 out = run([PY, 'liq.py', CSV, os.path.join(DATA, 'liq.json'), os.path.join(SITE, 'data', 'liq.js')])
 log(next((l for l in out.splitlines() if l.startswith('PIN')), 'liq.py xong')[:300])
+# 3c) 3 setup A/B/C + kiểm chứng 10 video "Trade For Beginer" (CRT, Daily Bias, phiên Á, FVG H4, Bollinger) → data/beg.js
+log('Backtest 3 setup + video Trade For Beginer (beg.py) …')
+out = run([PY, 'beg.py', CSV, os.path.join(DATA, 'beg.json'), os.path.join(SITE, 'data', 'beg.js')])
+log(next((l for l in out.splitlines() if l.startswith('DANH')), 'beg.py xong')[:300])
 
 # 4) đẩy lên GitHub để web cập nhật
 if '--push' in sys.argv:
     g = lambda *a: subprocess.run(['git', *a], cwd=SITE, capture_output=True, text=True, encoding='utf-8')
-    g('add', 'data/opt.js', 'data/mtf.js', 'data/refine.js', 'data/liq.js')
+    g('add', 'data/opt.js', 'data/mtf.js', 'data/refine.js', 'data/liq.js', 'data/beg.js')
     if g('diff', '--cached', '--quiet').returncode:
         msg = f"Tự động train lại trên dữ liệu Exness tới {time.strftime('%d/%m/%Y')}"
         c = g('commit', '-m', msg); g('pull', '--rebase'); p = g('push')

@@ -3,7 +3,7 @@ import numpy as np, pandas as pd, json, sys, time
 T0 = time.time()
 
 def load(path, start='2021-01-01'):
-    df = pd.read_csv(path)
+    df = pd.read_csv(path, low_memory=False)
     df['dt'] = pd.to_datetime(df['time'], unit='s', utc=True)
     df = df[df.dt >= pd.Timestamp(start, tz='UTC')]
     ny = df.dt.dt.tz_convert('America/New_York'); wd = ny.dt.weekday; h = ny.dt.hour

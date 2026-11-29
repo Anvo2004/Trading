@@ -1,5 +1,5 @@
 # Train lại phương pháp vàng mỗi tuần trên máy chủ GitHub (thay cho Task Scheduler trên máy cá nhân):
-# tải tick Exness mới nhất → opt.py (24.300 tổ hợp, walk-forward) → mtf.py (H4/H1/M15/M5) → refine.py (entry M5/M15) → cập nhật trang Báo cáo.
+# tải tick Exness mới nhất → opt.py (24.300 tổ hợp, walk-forward) → mtf.py (H4/H1/M15/M5) → refine.py (entry M5/M15) → liq.py (day trade M5 từ video) → cập nhật trang Báo cáo.
 name: Train lai hang tuan
 on:
   schedule:
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install -q numpy pandas
+      - run: pip install -q numpy pandas numba
       - uses: actions/cache@v4
         with:
           path: Data/_XAUUSDm_parts

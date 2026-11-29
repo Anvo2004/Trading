@@ -170,6 +170,7 @@ code{font-family:var(--mono);background:#0e1422;padding:1px 5px;border-radius:4p
     <a href="#scen" data-p="scen">🎲 Kịch bản thực chiến</a>
     <div class="sec">Thực chiến</div>
     <a href="#method" data-p="method">📘 Phương pháp giao dịch</a>
+    <a href="#day" data-p="day">⚡ Day trade M5</a>
     <a href="#week" data-p="week">🗓️ Kế hoạch tuần & ngày</a>
     <a href="#live" data-p="live">🕐 Nhận định theo giờ</a>
     <a href="#plan" data-p="plan">📅 Plan mỗi ngày</a>
@@ -233,6 +234,13 @@ code{font-family:var(--mono);background:#0e1422;padding:1px 5px;border-radius:4p
 </section>
 
 <!-- ================= PHƯƠNG PHÁP ================= -->
+<section class="page" id="p-day">
+  <h1>Day trade M5 — Sneaky Pivot tại thanh khoản H1</h1>
+  <p class="lead">Phương pháp ngắn hạn rút ra từ 5 video mới sau khi backtest trên dữ liệu tick thật của Exness 2021–2026: <b>xu hướng H1 → chờ giá chạm đỉnh/đáy swing H1 → mô hình 3 nến M5 → TP ở swing H1 đối diện</b>, chỉ trong phiên New York (19–24h VN).</p>
+  <div id="dyOut"></div>
+  <div class="note warn" style="margin-top:14px">Kết quả quá khứ không đảm bảo tương lai. Đây là tài liệu học tập, không phải khuyến nghị đầu tư. Chỉ dùng tiền bạn chấp nhận mất.</div>
+</section>
+
 <section class="page" id="p-method">
   <h1>Phương pháp giao dịch</h1>
   <p class="lead">Swing XAUUSD theo xu hướng: <b>D1 xác định hướng → H4 chờ nhịp hồi → H1 tìm điểm vào</b>. Được chọn sau khi kiểm tra hàng trăm triệu lệnh mô phỏng trên dữ liệu tick thật của Exness 2021–2026.</p>
@@ -474,21 +482,23 @@ TRƯỚC KHI BẤM LỆNH
 <div id="modal" onclick="if(event.target===this)UI.close()"><div class="box"><div class="row" style="justify-content:space-between;margin-bottom:10px"><b id="mTitle"></b><button class="btn sm" onclick="UI.close()">✕ Đóng</button></div><div id="mBody"></div></div></div>
 <div id="toast"></div>
 
-<script src="content.js?v=202611242344"></script>
-<script src="scenarios.js?v=202611242344"></script>
-<script src="figs.js?v=202611242344"></script>
-<script src="app.js?v=202611242344"></script>
-<script src="ict.js?v=202611242344"></script>
-<script src="coach.js?v=202611242344"></script>
-<script src="plan.js?v=202611242344"></script>
-<script src="data/bt.js?v=202611242344"></script>
-<script src="data/opt.js?v=202611242344"></script>
-<script src="data/mtf.js?v=202611242344"></script>
-<script src="data/refine.js?v=202611242344"></script>
-<script src="data/markets.js?v=202611242344"></script>
-<script src="report.js?v=202611242344"></script>
-<script src="method.js?v=202611242344"></script>
-<script src="live.js?v=202611242344"></script>
-<script src="week.js?v=202611242344"></script>
+<script src="content.js?v=202611291500"></script>
+<script src="scenarios.js?v=202611291500"></script>
+<script src="figs.js?v=202611291500"></script>
+<script src="app.js?v=202611291500"></script>
+<script src="ict.js?v=202611291500"></script>
+<script src="coach.js?v=202611291500"></script>
+<script src="plan.js?v=202611291500"></script>
+<script src="data/bt.js?v=202611291500"></script>
+<script src="data/opt.js?v=202611291500"></script>
+<script src="data/mtf.js?v=202611291500"></script>
+<script src="data/refine.js?v=202611291500"></script>
+<script src="data/markets.js?v=202611291500"></script>
+<script src="report.js?v=202611291500"></script>
+<script src="method.js?v=202611291500"></script>
+<script src="live.js?v=202611291500"></script>
+<script src="week.js?v=202611291500"></script>
+<script src="data/liq.js?v=202611291500"></script>
+<script src="day.js?v=202611291500"></script>
 </body>
 </html>

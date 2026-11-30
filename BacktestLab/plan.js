@@ -83,13 +83,13 @@ const Plan = {
     this.keepRange = silent && this.chart ? this.chart.timeScale().getVisibleLogicalRange() : null;
     try {
       if (src === 'live') {
-        const [h1, m5, d1, m15, m30] = await Promise.all([this.fetchK('1h', 6000), this.fetchK('5m', 1500), this.fetchK('1d', 400), this.fetchK('15m', 1000), this.fetchK('30m', 1000)]);
-        this.H = h1; this.M = m5; this.Dd = d1; this.M15 = m15; this.M30 = m30; this.ltfAt = Date.now(); this.srcName = 'PAXG/USDT (Binance) — gần với XAUUSD';
+        const [h1, m5, d1, m15, m30, m1] = await Promise.all([this.fetchK('1h', 6000), this.fetchK('5m', 1500), this.fetchK('1d', 400), this.fetchK('15m', 1500), this.fetchK('30m', 1000), this.fetchK('1m', 1000)]);
+        this.H = h1; this.M = m5; this.Dd = d1; this.M15 = m15; this.M30 = m30; this.M1 = m1; this.ltfAt = this.m30At = Date.now(); this.srcName = 'PAXG/USDT (Binance) — gần với XAUUSD';
       } else {
         if (!Data.bars.length) throw new Error('Chưa nạp dữ liệu ở Backtest Lab');
         const end = Lab.idx || Data.bars.length;
         this.M = Data.bars.slice(Math.max(0, end - 1500), end); this.H = this.agg(Data.bars.slice(0, end), 3600); this.Dd = this.agg(Data.bars.slice(0, end), 86400); this.srcName = Data.name + ' (tới nến đang replay)';
-        const s0 = Data.bars.slice(Math.max(0, end - 12000), end); this.M15 = Data.tf <= 900 ? this.agg(s0, 900) : []; this.M30 = Data.tf <= 1800 ? this.agg(s0, 1800) : [];
+        const s0 = Data.bars.slice(Math.max(0, end - 12000), end); this.M15 = Data.tf <= 900 ? this.agg(s0, 900) : []; this.M30 = Data.tf <= 1800 ? this.agg(s0, 1800) : []; this.M1 = Data.tf <= 60 ? Data.bars.slice(Math.max(0, end - 1000), end) : [];
       }
       this.lastRun = Date.now(); this.build(); this.autoInfo(); if (typeof Week !== 'undefined') Week.onData();
     } catch (e) { if (silent && this.H.length) { UI.toast('Tự cập nhật lỗi mạng, sẽ thử lại giờ sau'); return; } out.innerHTML = `<div class="note bad">Không tải được dữ liệu: ${esc(e.message)}. Thử lại, hoặc chọn nguồn "Dữ liệu đã nạp ở Lab".</div>`; }
@@ -172,6 +172,7 @@ const Plan = {
         <div class="card kpi"><div class="l">Cấu trúc H4</div><div class="v" style="font-size:20px">${pill(A.h4.v)}</div><div class="l">${esc(A.h4.txt)}</div></div>
         <div class="card kpi"><div class="l">EMA9 / EMA21</div><div class="v" style="font-size:20px">${pill(A.e9 > A.e21 ? 1 : -1)}</div><div class="l">H1: EMA9 ${A.e9 > A.e21 ? 'trên' : 'dưới'} EMA21${A.cross ? ` (cắt ${A.cross.up ? 'lên' : 'xuống'} lúc ${T.fmt(A.cross.t)})` : ''} · M5: ${A.m9 > A.m21 ? 'tăng' : 'giảm'}</div></div>
       </div>
+      ${this.botPanel()}
       <div class="card" style="margin-top:14px">
         <h4>Nhận định ${esc(vnDate.slice(0, 13))} — Xu hướng tổng thể: ${pill(dir)} ${conflict ? '<span class="pill gold">D1 và H4 mâu thuẫn → giảm lot 50%, chỉ vào khi có đủ xác nhận</span>' : ''}</h4>
         <p style="margin:6px 0">Giá ${F(A.px)} đang ở vùng <b>${A.prem ? 'PREMIUM' : 'DISCOUNT'}</b> của range hôm qua (${F(A.pd.l)} – ${F(A.pd.h)}, 50% = ${F(A.mid)}). ${A.prem ? (dir === -1 ? 'Thuận lợi để tìm điểm BÁN.' : 'Không đuổi mua ở vùng đắt — chờ giá về Discount.') : (dir === 1 ? 'Thuận lợi để tìm điểm MUA.' : 'Không đuổi bán ở vùng rẻ — chờ giá hồi lên Premium.')}</p>
@@ -213,6 +214,10 @@ const Plan = {
     const cl = all.map(b => b.c), line = (n, color, style = 0) => { const e = this.ema(cl, n).slice(-this.NB); ch.addLineSeries({ color, lineWidth: 1, lineStyle: style, priceLineVisible: false, lastValueVisible: false }).setData(H.map((b, i) => ({ time: b.t + 7 * 3600, value: e[i] + off }))); };
     line(9, '#ffffff'); line(21, '#4c8dff'); line(50, '#e8b84a', 2);
     A.lv.forEach(L => cs.createPriceLine({ price: L.p + off, color: L.kind === 'ref' ? '#8a96ad' : L.taken ? '#4b5563' : L.p > A.px ? '#f0506e' : '#22c58b', lineWidth: 1, lineStyle: 2, title: L.n }));
+    (this.botOrd || []).forEach(o => {
+      const L = (p, color, title, st = 0) => cs.createPriceLine({ price: p + off, color, lineWidth: st ? 1 : 2, lineStyle: st, title });
+      L(o.e, '#4c8dff', `${o.tag} ${o.kind}`); L(o.sl, '#f0506e', `${o.tag} SL`); L(o.tp1, '#22c58b', `${o.tag} TP1`, 2); L(o.tp2, '#22c58b', `${o.tag} TP2`, 2); L(o.tp3, '#22c58b', `${o.tag} TP3`);
+    });
     [...A.zUp, ...A.zDn].forEach(z => { cs.createPriceLine({ price: z.hi + off, color: '#e8b84a', lineWidth: 1, lineStyle: 1, title: '' }); cs.createPriceLine({ price: z.lo + off, color: '#e8b84a', lineWidth: 1, lineStyle: 1, title: z.lo > A.px ? 'Kháng cự' : 'Hỗ trợ' }); });
     const cv = document.createElement('canvas'); cv.className = 'plOv'; cv.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:2'; el.appendChild(cv); this.cv = cv;
     ch.timeScale().setVisibleLogicalRange(this.keepRange || { from: H.length - (this.tf === 'D1' ? 90 : 120), to: H.length + 5 }); this.keepRange = null;
@@ -364,17 +369,17 @@ const Plan = {
     info.innerHTML = (this.lastRun ? `Cập nhật lúc <b>${T.fmt(this.lastRun / 1000, false)}</b> · ` : '') + (this.auto() ? `lần tới ${T.fmt(this.nextAt / 1000, false)} (giờ VN)` : 'tự cập nhật đang tắt');
   },
   // ================= ĐA KHUNG: M5 · M15 · M30 · H1 · H4 · D1 =================
-  TFS: [['M5', 300], ['M15', 900], ['M30', 1800], ['H1', 3600], ['H4', 14400], ['D1', 86400]],
-  HTF: { M5: 'H1', M15: 'H1', M30: 'H4', H1: 'H4', H4: 'D1', D1: null },   // khung lớn dùng cho CRT
+  TFS: [['M1', 60], ['M5', 300], ['M15', 900], ['M30', 1800], ['H1', 3600], ['H4', 14400], ['D1', 86400]],
+  HTF: { M1: 'M15', M5: 'H1', M15: 'H1', M30: 'H4', H1: 'H4', H4: 'D1', D1: null },   // khung lớn dùng cho CRT
   NB: 300,                                                                 // số nến hiển thị & phân tích ICT
   tf: null,
   tfSec(n) { return (this.TFS.find(x => x[0] === n) || [0, 3600])[1]; },
-  tfBars(n) { return n === 'M5' ? this.M || [] : n === 'M15' ? this.M15 || [] : n === 'M30' ? this.M30 || [] : n === 'H1' ? this.H || [] : n === 'H4' ? this.agg(this.H || [], 14400) : n === 'D1' ? this.Dd || [] : []; },
+  tfBars(n) { return n === 'M1' ? this.M1 || [] : n === 'M5' ? this.M || [] : n === 'M15' ? this.M15 || [] : n === 'M30' ? this.M30 || [] : n === 'H1' ? this.H || [] : n === 'H4' ? this.agg(this.H || [], 14400) : n === 'D1' ? this.Dd || [] : []; },
   closedBars(n) { const B = this.tfBars(n), sec = this.tfSec(n), now = Date.now() / 1000; return $('#plSrc').value === 'live' ? B.filter(b => b.t + sec <= now) : B; },
   chartTitle() { return `Chart ${this.tf} + EMA9 (trắng) / EMA21 (xanh) / EMA50 (vàng, nét đứt) + các mức + ICT`; },
   ltfInfo() {
-    const live = $('#plSrc').value === 'live', small = ['M5', 'M15', 'M30'].includes(this.tf);
-    return live ? (small ? `Khung nhỏ tự tải lại mỗi 5 phút khi đang mở trang này${this.ltfAt ? ` · lần cuối ${T.fmt(this.ltfAt / 1000, false)}` : ''}.` : 'Khung H1/H4/D1 tự cập nhật mỗi giờ (sau khi nến H1 đóng).') + ' Bấm một dòng trong bảng đa khung để mở khung đó.' : 'Đang dùng dữ liệu replay từ Backtest Lab.';
+    const live = $('#plSrc').value === 'live', small = ['M1', 'M5', 'M15', 'M30'].includes(this.tf);
+    return live ? (small ? `Khung nhỏ (M1/M5/M15) tự tải lại mỗi phút, M30 mỗi 5 phút khi đang mở trang này${this.ltfAt ? ` · lần cuối ${T.fmt(this.ltfAt / 1000, false)}` : ''}.` : 'Khung H1/H4/D1 tự cập nhật mỗi giờ (sau khi nến H1 đóng).') + ' Bấm một dòng trong bảng đa khung để mở khung đó.' : 'Đang dùng dữ liệu replay từ Backtest Lab.';
   },
   ictCompute() {
     const tf = this.tf, sec = this.tfSec(tf), all = this.tfBars(tf); if (all.length < 20) { this.ictB = null; this.ictR = null; return; }
@@ -400,12 +405,14 @@ const Plan = {
   // khung nhỏ (M5/M15/M30): tải lại phần mới nhất mỗi 5 phút khi đang xem → chart & bảng đa khung luôn mới
   async ltfRefresh() {
     if (this.ltfBusy || Router.cur !== 'plan' || !this.last || $('#plSrc').value !== 'live' || document.hidden) return;
-    if (this.ltfAt && Date.now() - this.ltfAt < 5 * 60e3) return;
+    if (this.ltfAt && Date.now() - this.ltfAt < 55e3) return;
     this.ltfBusy = true;
     try {
-      const [m5, m15, m30] = await Promise.all([this.fetchK('5m', 1500), this.fetchK('15m', 1000), this.fetchK('30m', 1000)]);
-      this.M = m5; this.M15 = m15; this.M30 = m30; this.ltfAt = Date.now();
-      if (['M5', 'M15', 'M30'].includes(this.tf)) {
+      const need30 = !this.m30At || Date.now() - this.m30At > 5 * 60e3;
+      const [m1, m5, m15, m30] = await Promise.all([this.fetchK('1m', 1000), this.fetchK('5m', 1500), this.fetchK('15m', 1500), need30 ? this.fetchK('30m', 1000) : Promise.resolve(this.M30)]);
+      this.M1 = m1; this.M = m5; this.M15 = m15; this.M30 = m30; this.ltfAt = Date.now(); if (need30) this.m30At = Date.now();
+      const bp = $('#plBot'); if (bp) bp.outerHTML = this.botPanel();
+      if (['M1', 'M5', 'M15', 'M30'].includes(this.tf) || this.botChanged) {
         const ts = this.chart && this.chart.timeScale(), r = ts && ts.getVisibleLogicalRange(), n0 = this.ictB ? this.ictB.length : 0;
         this.ictCompute(); this.keepRange = r && r.to < n0 - 3 ? r : null; this.drawChart(this.last, this.off_);
         const c = $('#plIctCard'); if (c) c.outerHTML = this.ictCard();
@@ -492,6 +499,67 @@ const Plan = {
       <div class="grid g2" style="margin-top:12px"><div><h4 style="margin:0 0 4px">🎯 Checklist điểm vào (đúng thứ tự)</h4>${steps}</div>
         <div><h4 style="margin:0 0 4px">Kết luận</h4><div class="note ${P ? 'ok' : s.trD && s.pulled ? 'warn' : ''}" style="font-size:13.5px;margin:0">${verdict}</div>
         <p class="muted" style="font-size:12px;margin:8px 0 0">Từ backtest 2021–2026: vào lệnh bằng M5/M15 với SL gốc <b>không</b> tốt hơn vào thẳng ở H1. Entry M15 (SL hẹp, TP gốc) cho +1.05R/lệnh nhưng chỉ thắng 32%, có lúc thua 10 lệnh liên tiếp. M5/M30 dùng để <b>nhìn</b> nhịp đảo chiều, không phải luật vào lệnh riêng.</p></div></div></div>`;
+  },
+  // ================= 🤖 BOT LỆNH 3 SETUP (A · B · C — luật trang Day trade, đã backtest) =================
+  // Dùng chung code quét của Day (day.js). TP1 = 1R, TP2 = 2R (hoặc giữa 1R và TP3), TP3 = mục tiêu của setup.
+  botTP(o) { const r3 = (o.tp - o.e) * o.d / o.r, r2 = r3 > 2.2 ? 2 : (1 + r3) / 2; return { tp1: o.e + o.d * Math.min(1, r3) * o.r, tp2: o.e + o.d * r2 * o.r, tp3: o.tp, r3 }; },
+  botLot(sl) {      // lot theo vốn/rủi ro ở ô "Tính lot" (Standard: 0.01 lot = 1$/1$ giá · Cent: 0.01 lot = 1 cent/1$ giá)
+    const bal = +Store.get('plBal', 57), acc = Store.get('plAcc', 'cent'), rk = +Store.get('botRisk', 0.5), per001 = acc === 'cent' ? sl * 0.01 : sl, want = bal * rk / 100;
+    const lot = Math.floor(want / per001) / 100;
+    return { lot, rk, acc, txt: lot >= 0.01 ? `<b>${lot.toFixed(2)} lot</b> ${acc === 'cent' ? 'Cent' : 'Standard'} (rủi ro ${rk}% = ${(lot * 100 * per001).toFixed(2)}$)` : `<span class="neg">0.01 lot đã rủi ro ${(per001 / bal * 100).toFixed(1)}% vốn → ${acc === 'cent' ? 'bỏ lệnh' : 'chuyển sang tài khoản Cent'}</span>` };
+  },
+  botCompute() {
+    if ($('#plSrc').value !== 'live' || typeof Day === 'undefined' || !this.M.length || !(this.M15 || []).length || this.H.length < 1200) return null;
+    try {
+      const A = Day.compute(this.M, this.H.slice(-1000)), BC = Day.computeBC(this.M15, this.H), ord = [], recent = [], now = Date.now() / 1000;
+      const add = (tag, s, kind, st, exp) => { const o = { tag, kind, st, d: s.d, e: s.e, sl: s.sl, tp: s.tp, r: s.r, t: s.t, exp }; Object.assign(o, this.botTP(o)); ord.push(o); };
+      const la = A.sigs[A.sigs.length - 1];
+      if (la && la.valid && la.st === 'CHỜ' && la.k === A.M.length - 1) add('A', la, la.d === 1 ? 'BUY STOP' : 'SELL STOP', 'pending', la.t + 300);
+      A.sigs.filter(s => s.valid && s.st === 'ĐANG MỞ').forEach(s => add('A', s, s.d === 1 ? 'ĐANG MUA' : 'ĐANG BÁN', 'open'));
+      BC.B.filter(s => s.valid && (s.st === 'VÀO NGAY' || s.st === 'ĐANG MỞ')).forEach(s => add('B', s, s.st === 'VÀO NGAY' ? (s.d === 1 ? 'BUY NGAY' : 'SELL NGAY') : (s.d === 1 ? 'ĐANG MUA' : 'ĐANG BÁN'), s.st === 'VÀO NGAY' ? 'now' : 'open', s.t + 900));
+      BC.C.filter(s => s.valid && (s.st === 'CHỜ KHỚP' || s.st === 'ĐANG MỞ')).forEach(s => add('C', s, s.st === 'CHỜ KHỚP' ? (s.d === 1 ? 'BUY LIMIT' : 'SELL LIMIT') : (s.d === 1 ? 'ĐANG MUA' : 'ĐANG BÁN'), s.st === 'CHỜ KHỚP' ? 'pending' : 'open', s.exp));
+      [['A', A.sigs], ['B', BC.B], ['C', BC.C]].forEach(([tag, L]) => L.filter(s => s.valid && s.t >= now - 10 * 86400).forEach(s => recent.push({ tag, ...s })));
+      recent.sort((a, b) => b.t - a.t);
+      return { A, BC, ord, recent };
+    } catch (e) { console.error(e); return { err: String(e.message || e) }; }
+  },
+  setBotOpt(k, v) { Store.set(k, v); const bp = $('#plBot'); if (bp) bp.outerHTML = this.botPanel(); this.drawChart(this.last, this.off_); },
+  copyOrder(i) {
+    const o = (this.botOrd || [])[i]; if (!o) return; const F = p => f2(p + (this.off_ || 0)), L = this.botLot(o.r);
+    const txt = `XAUUSD ${o.kind} ${o.st === 'now' ? '(giá thị trường ~' + F(o.e) + ')' : '@ ' + F(o.e)} | SL ${F(o.sl)} | TP ${F(o.tp3)} | TP1 ${F(o.tp1)} TP2 ${F(o.tp2)} | ${L.lot >= 0.01 ? L.lot.toFixed(2) + ' lot' : '0.01 lot'} | Setup ${o.tag}`;
+    navigator.clipboard.writeText(txt).then(() => UI.toast('Đã sao chép: ' + txt));
+  },
+  botPanel() {
+    const R = this.botCompute(); if (!R) return '<div id="plBot"></div>';
+    if (R.err) return `<div id="plBot" class="note bad">Bot lỗi: ${esc(R.err)}</div>`;
+    const off = this.off_ || 0, F = p => f2(p + off), dw = d => d === 1 ? 'MUA' : 'BÁN', now = Date.now() / 1000;
+    const sig = R.ord.map(o => o.tag + o.t + o.st).join('|'); this.botChanged = sig !== this.botSig; this.botSig = sig; this.botOrd = R.ord;
+    // thông báo lệnh mới
+    R.ord.filter(o => o.st !== 'open' && o.t > Store.get('botSeen', 0)).forEach(o => { Store.set('botSeen', o.t); this.notify(`Setup ${o.tag}: ${o.kind} XAUUSD`, `Entry ${F(o.e)} · SL ${F(o.sl)} · TP ${F(o.tp3)}`); });
+    const NAME = { A: 'Sneaky Pivot M5 tại swing H1', B: 'CRT H4 + CISD M15', C: 'FVG H4 + IFVG M15' };
+    const cards = R.ord.map((o, i) => { const L = this.botLot(o.r), col = o.d === 1 ? 'var(--up)' : 'var(--down)';
+      const when = o.st === 'pending' ? `Lệnh chờ — <b>hủy nếu chưa khớp trước ${T.fmt(o.exp, false)}</b>${o.tag === 'C' ? ' hoặc giá chạm TP trước khi khớp' : ' (chỉ hiệu lực trong nến thứ 3)'}` : o.st === 'now' ? `Vào <b>ngay</b> bằng giá thị trường (nến xác nhận đóng lúc ${T.fmt(o.t, false)})` : `Đang chạy từ ${T.fmt(o.t)} — không dời SL, không chốt sớm`;
+      return `<div class="card" style="background:var(--panel2);border-left:4px solid ${col}"><div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:15px;color:${col}">Setup ${o.tag} · ${o.kind}</b><span class="muted" style="font-size:12px">${NAME[o.tag]}</span></div>
+        <table class="tbl" style="margin:6px 0"><tr><td>Entry</td><td class="mono"><b>${F(o.e)}</b></td><td>SL</td><td class="mono neg"><b>${F(o.sl)}</b> <span class="muted">(${o.r.toFixed(2)}$)</span></td></tr>
+        <tr><td>TP1 (1R)</td><td class="mono">${F(o.tp1)}</td><td>TP2</td><td class="mono">${F(o.tp2)}</td></tr>
+        <tr><td><b>TP3 = TP chính</b></td><td class="mono pos"><b>${F(o.tp3)}</b> <span class="muted">(${o.r3.toFixed(1)}R)</span></td><td>Khối lượng</td><td>${L.txt}</td></tr></table>
+        <div style="font-size:12.5px">${when}</div><div class="row" style="gap:6px;margin-top:6px"><button class="btn sm" onclick="Plan.copyOrder(${i})">📋 Sao chép lệnh</button></div></div>`; }).join('');
+    const a = R.A, bc = R.BC, TRN = v => v === 1 ? '<b class="pos">TĂNG</b>' : v === -1 ? '<b class="neg">GIẢM</b>' : '<b>không rõ</b>', hr = Day.VN(now), bS = +Store.get('bStart', 19), z = bc.zone || {};
+    const wait = `<ul style="margin:4px 0 0 18px;padding:0;font-size:13px;line-height:1.7">
+      <li><b>A</b> (${hr >= 19 ? '🟢 đang trong giờ 19–24h' : '⏸ chỉ vào 19–24h'}) · H1 ${TRN(a.trend)} · chờ mô hình 3 nến M5 tại ${a.trend === 1 ? `đáy swing H1 <b>${a.lo ? F(a.lo.lv) : '—'}</b>` : a.trend === -1 ? `đỉnh swing H1 <b>${a.hi ? F(a.hi.lv) : '—'}</b>` : `swing H1 (${a.lo ? F(a.lo.lv) : '—'} / ${a.hi ? F(a.hi.lv) : '—'}) — H1 chưa rõ hướng thì không vào`}</li>
+      <li><b>B</b> (${hr >= bS ? '🟢 trong giờ' : `⏸ chỉ vào ${bS}–24h`}) · D1 ${TRN(bc.td)} · H1 ${TRN(bc.th)} · range CRT = nến H4 trước <b>${F(bc.h4p.l)} – ${F(bc.h4p.h)}</b>${bc.td && bc.td === bc.th ? ` → chờ giá quét ${bc.td === 1 ? 'đáy ' + F(bc.h4p.l) : 'đỉnh ' + F(bc.h4p.h)} rồi M15 đóng qua CISD` : ' → D1 và H1 chưa cùng hướng, không vào'}</li>
+      <li><b>C</b> (mọi giờ) · H1 ${TRN(bc.th)} · ${bc.th === 1 ? (z.bz ? `FVG H4 tăng <b>${F(z.bz.bot)} – ${F(z.bz.top)}</b> → chờ giá hồi vào rồi IFVG M15` : 'chưa có FVG H4 tăng còn hiệu lực') : bc.th === -1 ? (z.sz ? `FVG H4 giảm <b>${F(z.sz.bot)} – ${F(z.sz.top)}</b> → chờ giá hồi lên rồi IFVG M15` : 'chưa có FVG H4 giảm còn hiệu lực') : 'H1 chưa rõ hướng'}</li></ul>`;
+    const rec = R.recent.slice(0, 12).map(s => { const res = s.R != null ? `<b class="${s.R > 0 ? 'pos' : 'neg'}">${s.R > 0 ? '+' : ''}${s.R.toFixed(2)}R</b>` : `<span class="muted">${s.st}</span>`;
+      return `<tr><td>${s.tag}</td><td class="mono">${T.fmt(s.t)}</td><td><span class="pill ${s.d === 1 ? 'up' : 'down'}">${dw(s.d)}</span></td><td class="mono">${F(s.e)}</td><td class="mono">${F(s.sl)} / ${F(s.tp)}</td><td>${res}</td></tr>`; }).join('');
+    return `<div class="card" id="plBot" style="margin-top:14px;border-color:rgba(76,141,255,.55)">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h4 style="margin:0">🤖 Bot lệnh 3 setup — tự quét mỗi phút (M1 · M5 · M15 · H1 · H4)</h4>
+        <div class="row" style="gap:10px;align-items:center;font-size:12.5px;flex-wrap:wrap">
+          <label>Giờ setup B <select onchange="Plan.setBotOpt('bStart', this.value)"><option value="19"${bS === 19 ? ' selected' : ''}>19–24h (đã test tốt nhất)</option><option value="14"${bS === 14 ? ' selected' : ''}>14–24h (thêm phiên Âu)</option><option value="0"${bS === 0 ? ' selected' : ''}>cả ngày</option></select></label>
+          <label>Rủi ro/lệnh <select onchange="Plan.setBotOpt('botRisk', this.value)">${[0.25, 0.5, 1, 2].map(v => `<option value="${v}"${+Store.get('botRisk', 0.5) === v ? ' selected' : ''}>${v}%</option>`).join('')}</select></label></div></div>
+      ${R.ord.length ? `<div class="grid g2" style="margin-top:10px">${cards}</div>` : `<div class="note" style="margin:10px 0 0"><b>⏳ Chưa có lệnh.</b> Đang chờ:${wait}</div>`}
+      ${R.ord.length ? `<details style="margin-top:8px"><summary class="muted" style="cursor:pointer;font-size:12.5px">Trạng thái chờ của cả 3 setup</summary>${wait}</details>` : ''}
+      <details style="margin-top:8px"><summary class="muted" style="cursor:pointer;font-size:12.5px">Tín hiệu hợp lệ 10 ngày qua (${R.recent.length})</summary><div class="tblwrap"><table class="tbl"><tr><th>Setup</th><th>Lúc (VN)</th><th>Hướng</th><th>Entry</th><th>SL / TP</th><th>Kết quả</th></tr>${rec || '<tr><td colspan="6" class="muted">Chưa có</td></tr>'}</table></div></details>
+      <p class="muted" style="font-size:12px;margin:8px 0 0">Luật chi tiết + số liệu backtest ở trang <a href="#day">⚡ Day trade (3 setup)</a>. <b>Chốt 100% tại TP3</b>: backtest 2021–2026 cho thấy chốt 1/3 ở TP1–TP2–TP3 giảm lãi từ +0.51R xuống +0.32R/lệnh, dời SL về hòa vốn sau TP1 còn +0.23R — TP1/TP2 chỉ để tham khảo. Giá theo PAXG (Binance) — nhập giá sàn ở ô phía trên để quy đổi. Lot tính theo vốn/loại tài khoản ở ô "Tính lot" bên dưới. Muốn bot tự đặt lệnh trên MT5 → xem mục <b>🖥️ Bot MT5</b> cuối trang.</p></div>`;
   },
   // ---- ICT trên chart Plan ----
   show: null,

@@ -158,8 +158,8 @@ const Day = {
     const B = [], C = []; let busyB = -1, busyC = -1;
     for (const g of this.trig(M, crtLv, 'cisd', 8, 6)) {
       const s = mk('B', g, M[g.k].c, 3);
-      s.inS = s.hr >= 19 && s.hr < 24; s.okT = s.td === g.d && s.th === g.d; s.valid = s.inS && s.okT;
-      if (!s.valid) { s.st = !s.inS ? 'ngoài giờ 19–24h' : 'ngược xu hướng D1/H1'; B.push(s); continue; }
+      const bS = +Store.get('bStart', 19); s.inS = s.hr >= bS && s.hr < 24; s.okT = s.td === g.d && s.th === g.d; s.valid = s.inS && s.okT;
+      if (!s.valid) { s.st = !s.inS ? `ngoài giờ ${bS}–24h` : 'ngược xu hướng D1/H1'; B.push(s); continue; }
       if (g.k < busyB) { s.st = 'đang có lệnh'; s.valid = false; B.push(s); continue; }
       const r = sim(s, g.k + 1, false); Object.assign(s, r); busyB = r.open ? M.length : r.x; B.push(s);
     }

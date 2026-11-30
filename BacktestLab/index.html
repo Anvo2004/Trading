@@ -280,6 +280,37 @@ code{font-family:var(--mono);background:#0e1422;padding:1px 5px;border-radius:4p
   </div>
   <div id="plOut" style="margin-top:14px"></div>
   <div class="card" id="plHist" style="margin-top:14px"></div>
+  <div class="card" id="plMt5" style="margin-top:14px;border-color:rgba(232,184,74,.5)">
+    <h3 style="margin-top:0">🖥️ Bot MT5 — để MT5 tự vào lệnh theo 3 setup</h3>
+    <p style="margin:0 0 8px">Bot (Expert Advisor) chạy <b>ngay trong MT5 trên máy của bạn</b> với đúng luật A/B/C ở trên: tự quét mỗi nến M5/M15, tự tính lot theo % rủi ro, đặt SL/TP, hủy lệnh chờ hết hạn, đóng lệnh sau 24h. <b>Bạn KHÔNG cần (và không được) gửi mật khẩu tài khoản cho bất kỳ ai</b> — bot đăng nhập bằng chính MT5 đang mở của bạn.</p>
+    <p><a class="btn pri" href="mt5/ICTGoldLab_3Setup.mq5" download>⬇️ Tải file bot ICTGoldLab_3Setup.mq5</a></p>
+    <div class="grid g2">
+      <div><h4>Bước 1 — Cài bot (1 lần)</h4><ol style="margin:0;padding-left:20px;line-height:1.8;font-size:13.5px">
+        <li>Cài <b>MT5 cho Windows</b> từ trang Exness (Personal Area → Trading → MetaTrader 5), đăng nhập tài khoản <b>DEMO</b> trước (Exness cho tạo demo miễn phí, cùng loại Standard/Cent với tài khoản thật).</li>
+        <li>Trong MT5: menu <b>File → Open Data Folder</b> → mở <code>MQL5\Experts</code> → chép file <code>ICTGoldLab_3Setup.mq5</code> vào đây.</li>
+        <li>Bấm <b>F4</b> (MetaEditor) → mở file → bấm <b>Compile</b> (F7). Phải báo <b>0 errors</b>. Nếu có lỗi, chụp màn hình gửi lại để sửa.</li>
+        <li>Quay lại MT5, mục <b>Navigator → Expert Advisors</b> → chuột phải → Refresh → thấy <b>ICTGoldLab_3Setup</b>.</li>
+      </ol></div>
+      <div><h4>Bước 2 — Chạy thử trên dữ liệu cũ (Strategy Tester)</h4><ol style="margin:0;padding-left:20px;line-height:1.8;font-size:13.5px">
+        <li>Bấm <b>Ctrl+R</b> → Expert: <b>ICTGoldLab_3Setup</b> · Symbol: <b>XAUUSDm</b> (Standard) hoặc <b>XAUUSDc</b> (Cent) · Timeframe: <b>M5</b>.</li>
+        <li>Modelling: <b>Every tick based on real ticks</b> · Date: 2024.01.01 → hôm nay · Deposit: số vốn của bạn.</li>
+        <li>Bấm Start. So kết quả với web: ~5 lệnh/tháng, thắng ~44%, lãi TB ~+0.5R/lệnh. Lệch nhiều → gửi tab <b>Journal</b> + <b>Backtest</b> để kiểm tra.</li>
+      </ol></div>
+      <div><h4>Bước 3 — Chạy trên tài khoản DEMO (2–4 tuần)</h4><ol style="margin:0;padding-left:20px;line-height:1.8;font-size:13.5px">
+        <li>Mở chart <b>XAUUSDm</b> (khung nào cũng được) → kéo bot vào chart → tab <b>Common</b>: tick <b>Allow Algo Trading</b> → tab <b>Inputs</b>: chỉnh rủi ro (mặc định 0.5%).</li>
+        <li>Bật nút <b>Algo Trading</b> trên thanh công cụ (màu xanh). Góc phải chart có mũ ✓ là bot đang chạy.</li>
+        <li><b>Máy phải bật và MT5 phải mở</b> thì bot mới chạy. Muốn chạy 24/7 không cần bật máy: thuê VPS (Exness có VPS miễn phí khi tài khoản đủ điều kiện, hoặc MQL5 VPS ~10–15$/tháng: chuột phải tài khoản trong Navigator → Register a Virtual Server).</li>
+        <li>So lệnh bot vào với bảng "🤖 Bot lệnh 3 setup" ở trên (giá PAXG lệch vài $ so với Exness, thời điểm phải khớp).</li>
+      </ol></div>
+      <div><h4>Bước 4 — Tiền thật (chỉ khi demo ổn)</h4><ul style="margin:0;padding-left:20px;line-height:1.8;font-size:13.5px">
+        <li>Vốn nhỏ (&lt; 500$) → dùng <b>Standard Cent</b> (symbol <b>XAUUSDc</b>): 0.01 lot rủi ro rất nhỏ nên bot chia lot đúng %.</li>
+        <li>Inputs quan trọng: <b>Rui ro moi lenh</b> 0.5–1% · <b>Gio server so voi UTC</b> = 0 (Exness) · <b>TP mode</b> = 0 (chốt 100% tại TP3 — tốt nhất theo backtest; 1 = chia 1/3 TP1/TP2/TP3) · <b>Gio VN bat dau</b> của setup B = 19 (hoặc 14 nếu muốn thêm phiên Âu).</li>
+        <li>Tắt bot (nút Algo Trading) trước tin đỏ lớn (NFP, CPI, FOMC) nếu muốn an toàn — bot chưa có bộ lọc tin.</li>
+        <li>Dừng và xem lại nếu sụt &gt; 12R hoặc thua liền &gt; 12 lệnh (vượt mức tệ nhất của backtest).</li>
+      </ul></div>
+    </div>
+    <div class="note warn" style="font-size:12.5px;margin-top:10px">Bot chỉ là công cụ thực thi luật đã backtest; kết quả quá khứ không đảm bảo tương lai. Trượt giá/spread thật có thể khác. Luôn chạy demo trước, không giao bot cho tài khoản bạn không chấp nhận mất.</div>
+  </div>
   <div class="note warn" style="margin-top:14px">Plan là kịch bản "nếu – thì" theo luật cố định, không phải tín hiệu chắc chắn. Chỉ vào lệnh khi giá tới vùng VÀ có xác nhận (MSS hoặc EMA cắt). Không phải khuyến nghị đầu tư.</div>
 </section>
 
@@ -482,24 +513,24 @@ TRƯỚC KHI BẤM LỆNH
 <div id="modal" onclick="if(event.target===this)UI.close()"><div class="box"><div class="row" style="justify-content:space-between;margin-bottom:10px"><b id="mTitle"></b><button class="btn sm" onclick="UI.close()">✕ Đóng</button></div><div id="mBody"></div></div></div>
 <div id="toast"></div>
 
-<script src="content.js?v=202611292100"></script>
-<script src="scenarios.js?v=202611292100"></script>
-<script src="figs.js?v=202611292100"></script>
-<script src="app.js?v=202611292100"></script>
-<script src="ict.js?v=202611292100"></script>
-<script src="coach.js?v=202611292100"></script>
-<script src="plan.js?v=202611292100"></script>
-<script src="data/bt.js?v=202611292100"></script>
-<script src="data/opt.js?v=202611292100"></script>
-<script src="data/mtf.js?v=202611292100"></script>
-<script src="data/refine.js?v=202611292100"></script>
-<script src="data/markets.js?v=202611292100"></script>
-<script src="report.js?v=202611292100"></script>
-<script src="method.js?v=202611292100"></script>
-<script src="live.js?v=202611292100"></script>
-<script src="week.js?v=202611292100"></script>
-<script src="data/liq.js?v=202611292100"></script>
-<script src="data/beg.js?v=202611292100"></script>
-<script src="day.js?v=202611292130"></script>
+<script src="content.js?v=202611301200"></script>
+<script src="scenarios.js?v=202611301200"></script>
+<script src="figs.js?v=202611301200"></script>
+<script src="app.js?v=202611301200"></script>
+<script src="ict.js?v=202611301200"></script>
+<script src="coach.js?v=202611301200"></script>
+<script src="plan.js?v=202611301200"></script>
+<script src="data/bt.js?v=202611301200"></script>
+<script src="data/opt.js?v=202611301200"></script>
+<script src="data/mtf.js?v=202611301200"></script>
+<script src="data/refine.js?v=202611301200"></script>
+<script src="data/markets.js?v=202611301200"></script>
+<script src="report.js?v=202611301200"></script>
+<script src="method.js?v=202611301200"></script>
+<script src="live.js?v=202611301200"></script>
+<script src="week.js?v=202611301200"></script>
+<script src="data/liq.js?v=202611301200"></script>
+<script src="data/beg.js?v=202611301200"></script>
+<script src="day.js?v=202611301200"></script>
 </body>
 </html>

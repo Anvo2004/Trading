@@ -34,9 +34,9 @@ def ind(o, h, l, c, v):
     return dict(o=o, h=h, l=l, c=c, v=v, e5=ema(c, 5), e9=ema(c, 9), e21=ema(c, 21), e50=ema(c, 50), e200=ema(c, 200), rsi=rsi(c), rsi2=rsi(c, 2), macd=m, sig=s, hist=m - s, atr=atr(h, l, c),
                 vma=pd.Series(v).rolling(20, min_periods=1).mean().values)
 
-def htf(df, key):
+def htf(df, key, bar=300):
     g = df.groupby(key, sort=False); gi = pd.Series(df.index, index=df.index).groupby(df[key], sort=False)
-    a = pd.DataFrame({'o': g.open.first(), 'h': g.high.max(), 'l': g.low.min(), 'c': g.close.last(), 'v': g.volume.sum(), 'end': g.time.max() + 300, 'first': g.time.min(), 'i0': gi.first(), 'i1': gi.last()})
+    a = pd.DataFrame({'o': g.open.first(), 'h': g.high.max(), 'l': g.low.min(), 'c': g.close.last(), 'v': g.volume.sum(), 'end': g.time.max() + bar, 'first': g.time.min(), 'i0': gi.first(), 'i1': gi.last()})
     a = a.sort_values('end').reset_index()
     I = ind(*(a[k].values.astype(float) for k in 'ohlcv')); I.update(end=a.end.values, first=a['first'].values, i0=a.i0.values, i1=a.i1.values, key=a[key].values)
     return I

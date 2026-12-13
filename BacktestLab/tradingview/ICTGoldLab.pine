@@ -1,0 +1,650 @@
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// ICT Gold Lab — bản TradingView của trang anvo2004.github.io/Trading (Plan mỗi ngày + Day trade 3 setup)
+// Vẽ: EMA 9/21/50 · swing HH/HL/LH/LL · BOS/MSS · FVG chưa lấp (+ đường CE 50%) · PDH/PDL · PWH/PWL · đỉnh/đáy phiên Á & London · Midnight Open
+//     · swing H1 (mức của setup A) · range H4 trước (setup B) · FVG H4 còn hiệu lực (setup C) · CRT D1 · killzone · bảng tóm tắt
+//     · tín hiệu + alert: setup A trên chart M5, setup B và C trên chart M15 (luật giống day.js và bot MT5 ICTGoldLab_3Setup.mq5).
+// Không nhìn trước tương lai: mọi dữ liệu khung lớn (H1/H4/D1/W1) chỉ lấy từ nến ĐÃ ĐÓNG.
+//@version=6
+indicator("ICT Gold Lab", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 1000)
+
+VN = "Asia/Ho_Chi_Minh"
+NY = "America/New_York"
+cUp = #26a69a
+cDn = #ef5350
+cGold = #e8b84a
+cBlue = #4a90e2
+cClear = color.new(color.black, 100)
+
+// ───────────────────────────── cài đặt
+gV = "Hiển thị"
+showEma = input.bool(true, "EMA 9 / 21 / 50", group = gV)
+showStr = input.bool(true, "Swing HH/HL/LH/LL + BOS/MSS", group = gV)
+swN     = input.int(3, "Swing: số nến mỗi bên", minval = 1, maxval = 10, group = gV)
+showFvg = input.bool(true, "FVG chưa lấp (khung chart)", group = gV)
+fvgMax  = input.int(8, "Số FVG giữ trên chart", minval = 1, maxval = 40, group = gV)
+showLv  = input.bool(true, "PDH/PDL, PWH/PWL, phiên Á/London, Midnight Open", group = gV)
+showHtf = input.bool(true, "Swing H1 (A), range H4 trước (B), FVG H4 (C)", group = gV)
+showCrt = input.bool(true, "CRT D1", group = gV)
+showKz  = input.bool(true, "Tô nền killzone London / NY AM", group = gV)
+nearOn  = input.bool(true, "Chỉ vẽ mức gần giá (giữ chart tự co giãn)", group = gV)
+nearN   = input.int(120, "Vùng gần giá = biên độ N nến gần nhất", minval = 20, maxval = 1000, group = gV)
+showTbl = input.bool(true, "Bảng tóm tắt", group = gV)
+tblPos  = input.string("Trên phải", "Vị trí bảng", options = ["Trên phải", "Dưới phải", "Trên trái", "Dưới trái"], group = gV)
+tblSz   = input.string("Nhỏ", "Cỡ chữ bảng", options = ["Rất nhỏ", "Nhỏ", "Bình thường"], group = gV)
+gS = "3 setup — A: chart M5 · B, C: chart M15"
+showSet = input.bool(true, "Hiện tín hiệu setup", group = gS)
+MQ = "Chất lượng – mọi giờ"
+MG = "Gốc – đúng bot MT5"
+MA = "Tất cả tín hiệu (để học)"
+fMode   = input.string(MA, "Lọc lệnh", options = [MA, MQ, MG], group = gS, tooltip = "Tất cả: hiện mọi lệnh đúng mô hình setup, không lọc giờ / xu hướng (số sao cho biết mức hợp lưu). Chất lượng: A chỉ 19–24h, B ngoài giờ khi D1 + H1 cùng hướng và thị trường sôi động, C thuận H1. Gốc: đúng luật bot MT5.")
+gP = "Vùng lệnh (giống công cụ Vị thế mua / bán)"
+posLen  = input.int(40, "Độ dài vùng lệnh (nến)", minval = 5, maxval = 300, group = gP)
+posMax  = input.int(20, "Số lệnh theo dõi cùng lúc", minval = 1, maxval = 60, group = gP)
+showBad = input.bool(false, "Hiện cả tín hiệu bị lọc (xám)", group = gS)
+hS      = input.int(19, "Giờ VN bắt đầu (A, B)", minval = 0, maxval = 23, group = gS)
+hE      = input.int(24, "Giờ VN kết thúc (A, B)", minval = 1, maxval = 24, group = gS)
+rrB     = input.float(3.0, "TP setup B (R)", step = 0.25, group = gS)
+rrC     = input.float(2.5, "TP setup C (R)", step = 0.25, group = gS)
+expC    = input.int(12, "Lệnh limit C hết hạn sau (nến M15)", minval = 1, group = gS)
+
+// ───────────────────────────── tiện ích
+f_p(float x) => na(x) ? "—" : str.tostring(x, "#.##")
+f_tr(int v) => v == 1 ? "TĂNG" : v == -1 ? "GIẢM" : "NGANG"
+f_trc(int v) => v == 1 ? cUp : v == -1 ? cDn : color.gray
+
+// đỉnh/đáy fractal k nến mỗi bên (giống day.js pivots): trái phải thấp hơn hẳn, phải không cao hơn — trả về mức khi vừa xác nhận
+f_pivH(int k) =>
+    float c = high[k]
+    bool ok = bar_index >= 2 * k
+    if ok
+        for q = k + 1 to 2 * k
+            if high[q] >= c
+                ok := false
+        for q = 0 to k - 1
+            if high[q] > c
+                ok := false
+    ok ? c : na
+f_pivL(int k) =>
+    float c = low[k]
+    bool ok = bar_index >= 2 * k
+    if ok
+        for q = k + 1 to 2 * k
+            if low[q] <= c
+                ok := false
+        for q = 0 to k - 1
+            if low[q] < c
+                ok := false
+    ok ? c : na
+
+// ───────────────────────────── dữ liệu khung lớn (chỉ nến đã đóng: giá trị [1] + lookahead_on = không vẽ lại)
+f_h1() =>
+    float ph = f_pivH(3)
+    float pl = f_pivL(3)
+    var float lh = na
+    var float ll = na
+    if not na(ph)
+        lh := ph
+    if not na(pl)
+        ll := pl
+    float e = ta.ema(close, 21)
+    int tr = close > e and e > e[3] ? 1 : close < e and e < e[3] ? -1 : 0
+    [lh[1], ll[1], tr[1]]
+f_h4() =>
+    float a = ta.atr(14)
+    var float bt = na
+    var float bb = na
+    var int bi = -1
+    var float st = na
+    var float sb = na
+    var int si = -1
+    if bar_index >= 2 and low - high[2] >= 0.1 * a
+        bt := low
+        bb := high[2]
+        bi := bar_index
+    if bar_index >= 2 and low[2] - high >= 0.1 * a
+        st := low[2]
+        sb := high
+        si := bar_index
+    [high[1], low[1], time, bt[1], bb[1], bi[1], st[1], sb[1], si[1], bar_index - 1]
+f_d1() =>
+    float e = ta.ema(close, 50)
+    int tr = close > e and e > e[5] ? 1 : close < e and e < e[5] ? -1 : 0
+    [high[1], low[1], close[1], high[2], low[2], close[2], tr[1]]
+
+[h1Hi, h1Lo, h1Tr] = request.security(syminfo.tickerid, "60", f_h1(), lookahead = barmerge.lookahead_on)
+[h4H1, h4L1, h4T, bT, bB, bI0, sT, sB, sI0, h4Last] = request.security(syminfo.tickerid, "240", f_h4(), lookahead = barmerge.lookahead_on)
+[dH1, dL1, dC1, dH2, dL2, dC2, d1Tr] = request.security(syminfo.tickerid, "D", f_d1(), lookahead = barmerge.lookahead_on)
+[wH1, wL1] = request.security(syminfo.tickerid, "W", [high[1], low[1]], lookahead = barmerge.lookahead_on)
+
+// ───────────────────────────── EMA
+e9 = ta.ema(close, 9)
+e21 = ta.ema(close, 21)
+e50 = ta.ema(close, 50)
+plot(showEma ? e9 : na, "EMA 9", color.new(color.white, 10), 1)
+plot(showEma ? e21 : na, "EMA 21", cBlue, 1)
+plot(showEma ? e50 : na, "EMA 50", cGold, 2)
+
+// ───────────────────────────── cấu trúc trên khung chart: swing + BOS/MSS (nến ĐÓNG CỬA vượt swing đã xác nhận)
+var float sH = na
+var int sHi = 0
+var bool sHu = true
+var float sL = na
+var int sLi = 0
+var bool sLu = true
+var int stTr = 0
+var float pH = na
+var float pL = na
+var string lastEv = "—"
+// đỉnh/đáy swing theo kiểu ict.js: cao/thấp nhất trong swN nến mỗi bên (cả hai bên đều phải thấp/cao hơn hẳn)
+f_swH(int n) =>
+    bool ok = bar_index >= 2 * n
+    float c = high[n]
+    if ok
+        for q = 0 to 2 * n
+            if q != n and high[q] >= c
+                ok := false
+                break
+    ok
+f_swL(int n) =>
+    bool ok = bar_index >= 2 * n
+    float c = low[n]
+    if ok
+        for q = 0 to 2 * n
+            if q != n and low[q] <= c
+                ok := false
+                break
+    ok
+swHi = f_swH(swN)
+swLo = f_swL(swN)
+if barstate.isconfirmed
+    if swHi
+        float v = high[swN]
+        string lab = na(pH) ? "" : v > pH ? "HH" : "LH"
+        pH := v
+        sH := v
+        sHi := bar_index - swN
+        sHu := false
+        if showStr and lab != ""
+            label.new(bar_index - swN, v, lab, style = label.style_label_down, color = cClear, textcolor = lab == "HH" ? cUp : cDn, size = size.tiny)
+    if swLo
+        float v = low[swN]
+        string lab = na(pL) ? "" : v > pL ? "HL" : "LL"
+        pL := v
+        sL := v
+        sLi := bar_index - swN
+        sLu := false
+        if showStr and lab != ""
+            label.new(bar_index - swN, v, lab, style = label.style_label_up, color = cClear, textcolor = lab == "HL" ? cUp : cDn, size = size.tiny)
+    if not sHu and not na(sH) and close > sH
+        string ty = stTr == -1 ? "MSS" : "BOS"
+        if showStr
+            line.new(sHi, sH, bar_index, sH, color = cUp, style = ty == "MSS" ? line.style_solid : line.style_dashed, width = ty == "MSS" ? 2 : 1)
+            label.new(math.round((sHi + bar_index) / 2), sH, ty, style = label.style_label_down, color = cClear, textcolor = cUp, size = size.tiny)
+        lastEv := ty + " TĂNG " + f_p(sH) + " · " + str.format_time(time_close, "dd/MM HH:mm", VN)
+        sHu := true
+        stTr := 1
+    if not sLu and not na(sL) and close < sL
+        string ty = stTr == 1 ? "MSS" : "BOS"
+        if showStr
+            line.new(sLi, sL, bar_index, sL, color = cDn, style = ty == "MSS" ? line.style_solid : line.style_dashed, width = ty == "MSS" ? 2 : 1)
+            label.new(math.round((sLi + bar_index) / 2), sL, ty, style = label.style_label_up, color = cClear, textcolor = cDn, size = size.tiny)
+        lastEv := ty + " GIẢM " + f_p(sL) + " · " + str.format_time(time_close, "dd/MM HH:mm", VN)
+        sLu := true
+        stTr := -1
+
+// ───────────────────────────── FVG trên khung chart (bỏ khoảng trống < 15% biên độ nến TB 100 nến); bị lấp hết → xoá
+var array<box> fBx = array.new<box>()
+var array<line> fCe = array.new<line>()
+var array<float> fTop = array.new<float>()
+var array<float> fBot = array.new<float>()
+var array<bool> fUp = array.new<bool>()
+rngAvg = ta.sma(high - low, 100)
+if barstate.isconfirmed and showFvg
+    if fBx.size() > 0
+        for i = fBx.size() - 1 to 0
+            bool up = fUp.get(i)
+            bool filled = up ? low <= fBot.get(i) : high >= fTop.get(i)
+            if filled
+                box.delete(fBx.remove(i))
+                line.delete(fCe.remove(i))
+                fTop.remove(i)
+                fBot.remove(i)
+                fUp.remove(i)
+            else
+                box.set_right(fBx.get(i), bar_index + 3)
+                line.set_x2(fCe.get(i), bar_index + 3)
+    float mn = nz(rngAvg, high - low) * 0.15
+    bool bull = bar_index >= 2 and low - high[2] > mn
+    bool bear = bar_index >= 2 and low[2] - high > mn
+    if bull or bear
+        float tp_ = bull ? low : low[2]
+        float bt_ = bull ? high[2] : high
+        color c = bull ? cUp : cDn
+        fBx.push(box.new(bar_index - 1, tp_, bar_index + 3, bt_, border_color = color.new(c, 30), bgcolor = color.new(c, 85)))
+        fCe.push(line.new(bar_index - 1, (tp_ + bt_) / 2, bar_index + 3, (tp_ + bt_) / 2, color = color.new(c, 40), style = line.style_dotted))
+        fTop.push(tp_)
+        fBot.push(bt_)
+        fUp.push(bull)
+    while fBx.size() > fvgMax
+        box.delete(fBx.shift())
+        line.delete(fCe.shift())
+        fTop.shift()
+        fBot.shift()
+        fUp.shift()
+
+// ───────────────────────────── phiên (giờ New York): ngày ICT bắt đầu 18:00 NY · Á 20:00–24:00 · London 02:00–05:00 · Midnight Open 00:00
+nyM = hour(time, NY) * 60 + minute(time, NY)
+var float aH = na
+var float aL = na
+var float lH = na
+var float lL = na
+var float mo = na
+var float todH = na
+var float todL = na
+if nyM >= 1080 and nz(nyM[1], 0) < 1080
+    aH := na
+    aL := na
+    lH := na
+    lL := na
+    mo := na
+if nyM < nz(nyM[1], 0)
+    mo := open
+if nyM >= 1200
+    aH := na(aH) ? high : math.max(aH, high)
+    aL := na(aL) ? low : math.min(aL, low)
+if nyM >= 120 and nyM < 300
+    lH := na(lH) ? high : math.max(lH, high)
+    lL := na(lL) ? low : math.min(lL, low)
+if timeframe.change("D")
+    todH := high
+    todL := low
+else
+    todH := na(todH) ? high : math.max(todH, high)
+    todL := na(todL) ? low : math.min(todL, low)
+kzL = nyM >= 120 and nyM < 300
+kzN = nyM >= 420 and nyM < 600
+bgcolor(showKz and timeframe.isintraday and timeframe.multiplier <= 60 ? (kzL ? color.new(cBlue, 92) : kzN ? color.new(cGold, 92) : na) : na, title = "Killzone")
+
+// ───────────────────────────── CRT D1: nến hôm qua quét đỉnh (đáy) nến hôm kia rồi đóng cửa lại trong biên → kỳ vọng chạy về biên đối diện
+int crtD = 0
+if not na(dH2)
+    if dH1 > dH2 and dC1 < dH2 and dC1 > dL2
+        crtD := -1
+    else if dL1 < dL2 and dC1 > dL2 and dC1 < dH2
+        crtD := 1
+crtTgt = crtD == -1 ? dL2 : crtD == 1 ? dH2 : na
+crtExt = crtD == -1 ? dH1 : crtD == 1 ? dL1 : na
+string crtSt = "không có"
+if crtD != 0
+    bool fail = crtD == -1 ? todH > crtExt : todL < crtExt
+    bool hit = crtD == -1 ? todL <= crtTgt : todH >= crtTgt
+    crtSt := (crtD == -1 ? "quét đỉnh → GIẢM về " : "quét đáy → TĂNG về ") + f_p(crtTgt) + "\n" + (fail ? "HỎNG (đã vượt " + f_p(crtExt) + ")" : hit ? "ĐÃ TỚI mục tiêu" : "chờ · hỏng nếu vượt " + f_p(crtExt))
+
+// ───────────────────────────── 3 setup
+isM5 = timeframe.period == "5"
+isM15 = timeframe.period == "15"
+atrC = ta.atr(14)
+hrVN = hour(time_close, VN)
+inWin = hrVN >= hS and hrVN < hE
+actRel = atrC / ta.sma(atrC, isM5 ? 1440 : 480)[1]          // độ sôi động: ATR hiện tại / ATR trung bình 5 ngày
+isAct = nz(actRel) >= 1.0
+pdMid = (dH1 + dL1) / 2
+isGold = str.contains(str.upper(syminfo.ticker), "XAU") or str.contains(str.upper(syminfo.ticker), "GOLD")
+f_star(bool b) => b ? "★" : "☆"
+var string lastA = "—"
+var string lastB = "—"
+var string lastC = "—"
+
+// ── vùng lệnh kiểu "Vị thế mua / bán": đỏ = Entry→SL, xanh = Entry→TP3, chấm = TP1 (1R) / TP2 (2R) — giống bảng "Bot lệnh 3 setup" và bot MT5
+type Pos
+    int d
+    float e
+    float sl
+    float t1
+    float t2
+    float t3
+    int st        // 0 = chờ khớp, 1 = đang chạy
+    int hit       // TP cao nhất đã chạm
+    int exp       // nến hết hạn lệnh chờ
+    int kind      // 0 = STOP, 1 = thị trường, 2 = LIMIT
+    box b1
+    box b2
+    line l0
+    line l1
+    line l2
+    label hd
+    string txt
+var array<Pos> P = array.new<Pos>()
+
+f_tps(int d, float e, float sl, float tp) =>
+    float r = math.abs(e - sl)
+    float r3 = (tp - e) * d / r
+    float r2 = r3 > 2.2 ? 2.0 : (1.0 + r3) / 2.0
+    [e + d * math.min(1.0, r3) * r, e + d * r2 * r, tp, r3]
+
+f_lab(int x, float y, string t, color c) =>
+    label.new(x, y, t, style = label.style_label_right, color = color.new(c, 25), textcolor = color.white, size = size.small)
+
+f_sig(string tag, int d, bool valid, string why, string kind, float e, float sl, float tp, int len, string q) =>
+    string side = d == 1 ? "MUA" : "BÁN"
+    [t1, t2, t3, r3] = f_tps(d, e, sl, tp)
+    string head = tag + " " + side + " " + q + "\n" + kind + " " + f_p(e)
+    if showSet and valid
+        int x0 = bar_index
+        int x1 = bar_index + posLen
+        int kd = str.contains(kind, "STOP") ? 0 : str.contains(kind, "LIMIT") ? 2 : 1
+        box b1 = box.new(x0, math.max(e, sl), x1, math.min(e, sl), border_color = color.new(cDn, 30), bgcolor = color.new(cDn, 78))
+        box b2 = box.new(x0, math.max(e, t3), x1, math.min(e, t3), border_color = color.new(cUp, 30), bgcolor = color.new(cUp, 80))
+        line l0 = line.new(x0, e, x1, e, color = cBlue, width = 2)
+        line l1 = line.new(x0, t1, x1, t1, color = cUp, style = line.style_dotted)
+        line l2 = line.new(x0, t2, x1, t2, color = cUp, style = line.style_dotted)
+        f_lab(x0, t3, "TP3 " + str.tostring(r3, "#.#") + "R  " + f_p(t3), cUp)
+        f_lab(x0, t2, "TP2 " + f_p(t2), cUp)
+        f_lab(x0, t1, "TP1 " + f_p(t1), cUp)
+        f_lab(x0, sl, "SL " + f_p(sl), cDn)
+        string tx = head + (kd == 1 ? "" : " · chờ khớp")
+        label hd = label.new(x1, e, tx, style = label.style_label_left, color = color.new(d == 1 ? cUp : cDn, 15), textcolor = color.white, size = size.small)
+        P.push(Pos.new(d, e, sl, t1, t2, t3, kd == 1 ? 1 : 0, 0, bar_index + (kd == 0 ? 1 : len), kd, b1, b2, l0, l1, l2, hd, head))
+    else if showSet and showBad
+        label.new(bar_index, d == 1 ? low : high, tag + " " + side + " " + q + "\n✗ " + why, style = d == 1 ? label.style_label_up : label.style_label_down, color = color.new(color.gray, 60), textcolor = color.white, size = size.small)
+    if valid
+        alert("ICT Gold Lab " + syminfo.ticker + " · Setup " + tag + " " + side + " " + q + " · " + kind + " " + f_p(e) + " · SL " + f_p(sl) + " · TP1 " + f_p(t1) + " · TP2 " + f_p(t2) + " · TP3 " + f_p(t3), alert.freq_once_per_bar_close)
+    valid ? str.format_time(time_close, "dd/MM HH:mm", VN) + " " + tag + " " + side + " " + q + "\n" + kind + " " + f_p(e) + " · SL " + f_p(sl) + "\nTP1 " + f_p(t1) + " · TP2 " + f_p(t2) + " · TP3 " + f_p(t3) : ""
+
+f_close(Pos p, string res, color c) =>
+    p.b1.set_right(bar_index)
+    p.b2.set_right(bar_index)
+    p.l0.set_x2(bar_index)
+    p.l1.set_x2(bar_index)
+    p.l2.set_x2(bar_index)
+    p.hd.set_x(bar_index)
+    p.hd.set_text(p.txt + "\n" + res)
+    p.hd.set_color(c)
+    0
+
+// theo dõi các lệnh đang mở: khớp → TP1 → TP2 → TP3 / SL (cùng nến chạm cả SL và TP → tính SL)
+if barstate.isconfirmed and P.size() > 0
+    for i = P.size() - 1 to 0
+        Pos p = P.get(i)
+        bool done = false
+        if p.st == 0
+            bool fill = p.kind == 0 ? (p.d == 1 ? high >= p.e : low <= p.e) : (p.d == 1 ? low <= p.e : high >= p.e)
+            if fill
+                p.st := 1
+                p.hd.set_text(p.txt + "\nĐã khớp · đang chạy")
+            else if bar_index >= p.exp
+                f_close(p, "✗ không khớp → hủy lệnh", color.new(color.gray, 30))
+                done := true
+        if p.st == 1 and not done
+            if p.d == 1 ? low <= p.sl : high >= p.sl
+                f_close(p, p.hit > 0 ? "✗ SL sau TP" + str.tostring(p.hit) : "✗ SL (−1R)", color.new(cDn, 10))
+                done := true
+            else if p.d == 1 ? high >= p.t3 : low <= p.t3
+                f_close(p, "✓ TP3", color.new(cUp, 0))
+                done := true
+            else
+                int h = (p.d == 1 ? high >= p.t2 : low <= p.t2) ? 2 : (p.d == 1 ? high >= p.t1 : low <= p.t1) ? 1 : 0
+                if h > p.hit
+                    p.hit := h
+                    p.hd.set_text(p.txt + "\n✓ TP" + str.tostring(h) + " · đang chạy")
+                if bar_index >= p.b1.get_right() - 2
+                    int x2 = bar_index + 10
+                    p.b1.set_right(x2)
+                    p.b2.set_right(x2)
+                    p.l0.set_x2(x2)
+                    p.l1.set_x2(x2)
+                    p.l2.set_x2(x2)
+                    p.hd.set_x(x2)
+        if done
+            P.remove(i)
+    while P.size() > posMax
+        P.shift()
+
+f_mk(int d, float ext, float en, float rr) =>
+    float sl0 = ext - d * 0.1 * atrC
+    float dist = math.max(math.abs(en - sl0), 0.5 * atrC)
+    [en - d * dist, en + d * rr * dist]
+
+// máy trạng thái "quét mức → xác nhận" (giống trig() trong day.js): cisd = đóng qua giá mở nến đầu chuỗi đẩy; ngược lại IFVG
+f_trig(int d, float lev, int id, bool cisd, int W, int mlook) =>
+    var int cur = -2
+    var bool arm = false
+    var int st = 0
+    var int ks = 0
+    var float ex = na
+    var int kx = 0
+    int k = bar_index
+    if id != cur
+        cur := id
+        arm := id >= 0
+        st := 0
+    if st == 1
+        if k - ks > W or id < 0
+            st := 0
+        else if (d == -1 and high > ex) or (d == 1 and low < ex)
+            ex := d == -1 ? high : low
+            kx := k
+    else if arm and not na(lev) and ((d == -1 and high > lev) or (d == 1 and low < lev))
+        arm := false
+        st := 1
+        ks := k
+        ex := d == -1 ? high : low
+        kx := k
+    bool fire = false
+    if st == 1
+        if cisd
+            int j = k - kx
+            if d == -1
+                while j < 400 and close[j] <= open[j]
+                    j += 1
+                while j < 400 and close[j + 1] > open[j + 1]
+                    j += 1
+            else
+                while j < 400 and close[j] >= open[j]
+                    j += 1
+                while j < 400 and close[j + 1] < open[j + 1]
+                    j += 1
+            float r = open[j]
+            fire := d == -1 ? close < r : close > r
+        else
+            int lim = k - ks + mlook
+            for o = 1 to lim
+                if d == -1 and low[o] > high[o + 2]
+                    fire := close < high[o + 2]
+                    break
+                if d == 1 and high[o] < low[o + 2]
+                    fire := close > low[o + 2]
+                    break
+    float exOut = ex
+    if fire
+        st := 0
+    [fire, exOut]
+
+// setup C: vùng FVG H4 mới nhất còn hiệu lực (≤ 12 nến H4, chưa bị nến M15 đóng xuyên qua)
+int bI = nz(bI0, -1)
+int sI = nz(sI0, -1)
+var int deadB = -2
+var int deadS = -2
+bool bzOn = bI >= 0 and bI != deadB and nz(h4Last) - bI <= 12
+if bzOn and close < bB
+    deadB := bI
+    bzOn := false
+bool szOn = sI >= 0 and sI != deadS and nz(h4Last) - sI <= 12
+if szOn and close > sT
+    deadS := sI
+    szOn := false
+
+int idB = na(h4H1) ? -1 : nz(h4T, -1)
+[fBs, xBs] = f_trig(-1, h4H1, idB, true, 8, 6)
+[fBb, xBb] = f_trig(1, h4L1, idB, true, 8, 6)
+[fCs, xCs] = f_trig(-1, szOn ? sB : na, szOn ? sI : -1, false, 24, 6)
+[fCb, xCb] = f_trig(1, bzOn ? bT : na, bzOn ? bI : -1, false, 24, 6)
+
+f_cEntry(int d) =>
+    float en = na
+    for o = 0 to 8
+        if d == 1 and low[o] > high[o + 2] and low[o] < close
+            en := low[o]
+            break
+        if d == -1 and high[o] < low[o + 2] and high[o] > close
+            en := high[o]
+            break
+    en
+
+f_doB(int d, float ext) =>
+    [sl, tp] = f_mk(d, ext, close, rrB)
+    bool okT = d1Tr == d and h1Tr == d
+    // ngoài 19–24h: chỉ nhận khi D1 + H1 cùng hướng VÀ thị trường sôi động (backtest vàng 2021–26: +0.20R/lệnh, 4/6 năm dương)
+    bool valid = fMode == MA ? true : fMode == MG ? inWin and okT : okT and (inWin or isAct)
+    string why = not okT ? "ngược D1/H1" : "ngoài giờ, thị trường chưa sôi động"
+    string q = f_star(h1Tr == d) + f_star(d1Tr == d) + f_star((close - pdMid) * d < 0) + f_star(isAct) + f_star((close - e50) * d > 0)
+    f_sig("B", d, valid, why, d == 1 ? "MUA NGAY" : "BÁN NGAY", close, sl, tp, 12, q)
+f_doC(int d, float ext) =>
+    float en = f_cEntry(d)
+    string s = ""
+    if not na(en) and (en - ext) * d > 0
+        [sl, tp] = f_mk(d, ext, en, rrC)
+        string q = f_star(h1Tr == d) + f_star(d1Tr == d) + f_star((en - pdMid) * d < 0) + f_star(isAct) + f_star((close - e50) * d > 0)
+        s := f_sig("C", d, fMode == MA or h1Tr == d, "ngược H1", d == 1 ? "BUY LIMIT" : "SELL LIMIT", en, sl, tp, expC, q)
+    s
+
+// setup A — Sneaky Pivot 3 nến M5 tại swing H1, thuận xu hướng H1, 19–24h VN, TP = swing H1 đối diện (≤ 5R)
+if isM5 and barstate.isconfirmed and not na(h1Hi) and not na(h1Lo)
+    float b1 = math.abs(close[1] - open[1])
+    float b2 = math.abs(close - open)
+    float r2 = high - low
+    bool doji = r2 > 0 ? b2 <= 0.15 * r2 : true
+    float lowP = math.min(low[1], low)
+    float highP = math.max(high[1], high)
+    int dA = 0
+    float eA = na
+    float xA = na
+    if b1 > 0 and b2 <= 0.5 * b1
+        if close[1] < open[1] and lowP <= h1Lo and (close >= open or doji) and high > close
+            dA := 1
+            eA := high
+            xA := lowP
+        else if close[1] > open[1] and highP >= h1Hi and (close <= open or doji) and low < close
+            dA := -1
+            eA := low
+            xA := highP
+    if dA != 0
+        float sl0 = xA - dA * 0.1 * atrC
+        float dist = math.max(math.abs(eA - sl0), 0.5 * atrC)
+        float slA = eA - dA * dist
+        float room = ((dA == 1 ? h1Hi : h1Lo) - eA) * dA
+        float tpA = eA + dA * math.min(room, 5 * dist)
+        bool okT = h1Tr == dA
+        bool okR = room >= dist
+        bool sweep = dA == 1 ? lowP < h1Lo and close > h1Lo : highP > h1Hi and close < h1Hi
+        // A ngoài 19–24h KHÔNG nhận kể cả ở chế độ chất lượng: backtest vàng 2021–26 ngoài giờ (đã lọc D1 + quét râu + RR ≥ 2 + sôi động) vẫn −0.03R/lệnh
+        bool valid = fMode == MA ? okR : inWin and okT and okR
+        string why = not okR ? "TP < 1R" : not inWin ? "ngoài giờ (A ngoài 19–24h thua)" : "ngược H1"
+        string q = f_star(okT) + f_star(d1Tr == dA) + f_star((eA - pdMid) * dA < 0) + f_star(sweep) + f_star(room >= 2 * dist) + f_star(isAct)
+        string s = f_sig("A", dA, valid, why, dA == 1 ? "BUY STOP" : "SELL STOP", eA, slA, tpA, 2, q)
+        if s != ""
+            lastA := s
+
+if isM15 and barstate.isconfirmed
+    if fBs
+        s = f_doB(-1, xBs)
+        if s != ""
+            lastB := s
+    if fBb
+        s = f_doB(1, xBb)
+        if s != ""
+            lastB := s
+    if fCs
+        s = f_doC(-1, xCs)
+        if s != ""
+            lastC := s
+    if fCb
+        s = f_doC(1, xCb)
+        if s != ""
+            lastC := s
+
+// ───────────────────────────── mức giá vẽ ở nến cuối
+var array<line> lvLn = array.new<line>()
+var array<label> lvLb = array.new<label>()
+nearHi = ta.highest(high, nearN)
+nearLo = ta.lowest(low, nearN)
+nearPad = (nearHi - nearLo) * 0.15
+f_lv(float p, string t, color c, string st) =>
+    bool far = nearOn and not na(p) and (p > nearHi + nearPad or p < nearLo - nearPad)
+    if not na(p) and not far
+        lvLn.push(line.new(bar_index - 60, p, bar_index + 12, p, color = color.new(c, 20), style = st))
+        lvLb.push(label.new(bar_index + 12, p, t + " " + f_p(p), style = label.style_label_left, color = color.new(c, 70), textcolor = color.white, size = size.small))
+    0
+
+if barstate.islast
+    while lvLn.size() > 0
+        line.delete(lvLn.pop())
+    while lvLb.size() > 0
+        label.delete(lvLb.pop())
+    if showLv
+        f_lv(dH1, "PDH", cGold, line.style_dashed)
+        f_lv(dL1, "PDL", cGold, line.style_dashed)
+        f_lv(wH1, "PWH", color.orange, line.style_dashed)
+        f_lv(wL1, "PWL", color.orange, line.style_dashed)
+        f_lv(aH, "Đỉnh Á", color.purple, line.style_dotted)
+        f_lv(aL, "Đáy Á", color.purple, line.style_dotted)
+        f_lv(lH, "Đỉnh London", cBlue, line.style_dotted)
+        f_lv(lL, "Đáy London", cBlue, line.style_dotted)
+        f_lv(mo, "Midnight Open", color.gray, line.style_dotted)
+    if showHtf
+        f_lv(h1Hi, "Swing H1 ↑ (A)", cDn, line.style_solid)
+        f_lv(h1Lo, "Swing H1 ↓ (A)", cUp, line.style_solid)
+        f_lv(h4H1, "Đỉnh H4 trước (B)", color.silver, line.style_dashed)
+        f_lv(h4L1, "Đáy H4 trước (B)", color.silver, line.style_dashed)
+        if bzOn
+            f_lv(bT, "FVG H4 tăng trên (C)", cUp, line.style_dotted)
+            f_lv(bB, "FVG H4 tăng dưới (C)", cUp, line.style_dotted)
+        if szOn
+            f_lv(sT, "FVG H4 giảm trên (C)", cDn, line.style_dotted)
+            f_lv(sB, "FVG H4 giảm dưới (C)", cDn, line.style_dotted)
+    if showCrt and crtD != 0
+        f_lv(crtTgt, "CRT D1 mục tiêu", crtD == 1 ? cUp : cDn, line.style_solid)
+        f_lv(crtExt, "CRT D1 hỏng nếu vượt", color.gray, line.style_dashed)
+
+// ───────────────────────────── bảng tóm tắt
+tPos = switch tblPos
+    "Dưới phải" => position.bottom_right
+    "Trên trái" => position.top_left
+    "Dưới trái" => position.bottom_left
+    => position.top_right
+tSz = tblSz == "Rất nhỏ" ? size.tiny : tblSz == "Bình thường" ? size.normal : size.small
+var table tb = table.new(tPos, 2, 18,bgcolor = color.new(#131722, 8), border_color = color.new(color.gray, 75), border_width = 1)
+f_row(int r, string a, string b, color c) =>
+    table.cell(tb, 0, r, a, text_color = color.silver, text_size = tSz, text_halign = text.align_left)
+    table.cell(tb, 1, r, b, text_color = c, text_size = tSz, text_halign = text.align_left)
+
+if barstate.islast and showTbl
+    float up = na
+    float dn = na
+    if fBx.size() > 0
+        for i = 0 to fBx.size() - 1
+            if fBot.get(i) > close and (na(up) or fBot.get(i) < up)
+                up := fBot.get(i)
+            if fTop.get(i) < close and (na(dn) or fTop.get(i) > dn)
+                dn := fTop.get(i)
+    int off = (hour(timenow, VN) - hour(timenow, NY) + 24) % 24
+    string kz = "London " + str.format("{0,number,00}:00–{1,number,00}:00", (2 + off) % 24, (5 + off) % 24) + "\nNY AM " + str.format("{0,number,00}:00–{1,number,00}:00", (7 + off) % 24, (10 + off) % 24) + " · A/B " + str.tostring(hS) + "–" + str.tostring(hE) + "h"
+    float mid = (dH1 + dL1) / 2
+    f_row(0, "ICT Gold Lab", str.format_time(timenow, "dd/MM HH:mm", VN) + " (giờ VN) · " + f_p(close), cGold)
+    f_row(1, "D1 (EMA50)", f_tr(d1Tr), f_trc(d1Tr))
+    f_row(2, "H1 (EMA21)", f_tr(h1Tr), f_trc(h1Tr))
+    f_row(3, "Cấu trúc " + timeframe.period, f_tr(stTr) + "\n" + lastEv, f_trc(stTr))
+    f_row(4, "FVG trên / dưới", f_p(up) + " / " + f_p(dn), color.white)
+    f_row(5, "PDH / PDL", f_p(dH1) + " / " + f_p(dL1) + "\n" + (close > mid ? "Premium (ưu tiên BÁN)" : "Discount (ưu tiên MUA)"), color.white)
+    f_row(6, "PWH / PWL", f_p(wH1) + " / " + f_p(wL1), color.white)
+    f_row(7, "Phiên Á / London", f_p(aH) + "–" + f_p(aL) + " / " + f_p(lH) + "–" + f_p(lL), color.white)
+    f_row(8, "CRT D1", crtSt, crtD == 1 ? cUp : crtD == -1 ? cDn : color.gray)
+    f_row(9, "Swing H1 (A)", "đỉnh " + f_p(h1Hi) + " · đáy " + f_p(h1Lo), color.white)
+    f_row(10, "Range H4 trước (B)", f_p(h4L1) + " – " + f_p(h4H1), color.white)
+    f_row(11, "FVG H4 (C)", "tăng " + (bzOn ? f_p(bB) + "–" + f_p(bT) : "—") + "\ngiảm " + (szOn ? f_p(sB) + "–" + f_p(sT) : "—"), color.white)
+    f_row(12, "Killzone (giờ VN)", kz, color.white)
+    f_row(13, "Setup A (M5)", isM5 ? lastA : "mở chart M5 để quét", isM5 ? color.white : color.gray)
+    f_row(14, "Setup B (M15)", isM15 ? lastB : "mở chart M15 để quét", isM15 ? color.white : color.gray)
+    f_row(15, "Setup C (M15)", isM15 ? lastC : "mở chart M15 để quét", isM15 ? color.white : color.gray)
+    f_row(16, "Sao hợp lưu", "A: H1 · D1 · PD · quét râu · RR≥2 · sôi động\nB/C: H1 · D1 · PD · sôi động · EMA50", color.silver)
+    f_row(17, "Chế độ", fMode + (isGold ? "" : "\n⚠ Luật chỉ kiểm chứng trên VÀNG — " + syminfo.ticker + " backtest không có lợi thế"), isGold ? color.white : color.orange)

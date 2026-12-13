@@ -36,7 +36,10 @@ showSet = input.bool(true, "Hiện tín hiệu setup", group = gS)
 MQ = "Chất lượng – mọi giờ"
 MG = "Gốc – đúng bot MT5"
 MA = "Tất cả tín hiệu (để học)"
-fMode   = input.string(MQ, "Lọc lệnh", options = [MQ, MG, MA], group = gS, tooltip = "Chất lượng: A chỉ trong giờ 19–24h (ngoài giờ A thua kể cả khi lọc kỹ), B thêm lệnh ngoài giờ khi D1 + H1 cùng hướng và thị trường sôi động, C mọi giờ. Gốc: đúng luật bot. Tất cả: mọi mô hình, chỉ để học — 6 năm backtest là THUA.")
+fMode   = input.string(MA, "Lọc lệnh", options = [MA, MQ, MG], group = gS, tooltip = "Tất cả: hiện mọi lệnh đúng mô hình setup, không lọc giờ / xu hướng (số sao cho biết mức hợp lưu). Chất lượng: A chỉ 19–24h, B ngoài giờ khi D1 + H1 cùng hướng và thị trường sôi động, C thuận H1. Gốc: đúng luật bot MT5.")
+gP = "Vùng lệnh (giống công cụ Vị thế mua / bán)"
+posLen  = input.int(40, "Độ dài vùng lệnh (nến)", minval = 5, maxval = 300, group = gP)
+posMax  = input.int(20, "Số lệnh theo dõi cùng lúc", minval = 1, maxval = 60, group = gP)
 showBad = input.bool(false, "Hiện cả tín hiệu bị lọc (xám)", group = gS)
 hS      = input.int(19, "Giờ VN bắt đầu (A, B)", minval = 0, maxval = 23, group = gS)
 hE      = input.int(24, "Giờ VN kết thúc (A, B)", minval = 1, maxval = 24, group = gS)
@@ -292,19 +295,110 @@ var string lastA = "—"
 var string lastB = "—"
 var string lastC = "—"
 
+// ── vùng lệnh kiểu "Vị thế mua / bán": đỏ = Entry→SL, xanh = Entry→TP3, chấm = TP1 (1R) / TP2 (2R) — giống bảng "Bot lệnh 3 setup" và bot MT5
+type Pos
+    int d
+    float e
+    float sl
+    float t1
+    float t2
+    float t3
+    int st        // 0 = chờ khớp, 1 = đang chạy
+    int hit       // TP cao nhất đã chạm
+    int exp       // nến hết hạn lệnh chờ
+    int kind      // 0 = STOP, 1 = thị trường, 2 = LIMIT
+    box b1
+    box b2
+    line l0
+    line l1
+    line l2
+    label hd
+    string txt
+var array<Pos> P = array.new<Pos>()
+
+f_tps(int d, float e, float sl, float tp) =>
+    float r = math.abs(e - sl)
+    float r3 = (tp - e) * d / r
+    float r2 = r3 > 2.2 ? 2.0 : (1.0 + r3) / 2.0
+    [e + d * math.min(1.0, r3) * r, e + d * r2 * r, tp, r3]
+
+f_lab(int x, float y, string t, color c) =>
+    label.new(x, y, t, style = label.style_label_right, color = color.new(c, 25), textcolor = color.white, size = size.small)
+
 f_sig(string tag, int d, bool valid, string why, string kind, float e, float sl, float tp, int len, string q) =>
     string side = d == 1 ? "MUA" : "BÁN"
-    if showSet and (valid or showBad)
-        color c = valid ? (d == 1 ? cUp : cDn) : color.gray
-        string t = tag + " " + side + " " + q + (valid ? "\n" + kind + " " + f_p(e) + "\nSL " + f_p(sl) + " · TP " + f_p(tp) : "\n✗ " + why)
-        label.new(bar_index, d == 1 ? low : high, t, style = d == 1 ? label.style_label_up : label.style_label_down, color = color.new(c, valid ? 10 : 60), textcolor = color.white, size = size.small)
-        if valid
-            line.new(bar_index, e, bar_index + len, e, color = cBlue, width = 2)
-            line.new(bar_index, sl, bar_index + len, sl, color = cDn, width = 1)
-            line.new(bar_index, tp, bar_index + len, tp, color = cUp, width = 1)
+    [t1, t2, t3, r3] = f_tps(d, e, sl, tp)
+    string head = tag + " " + side + " " + q + "\n" + kind + " " + f_p(e)
+    if showSet and valid
+        int x0 = bar_index
+        int x1 = bar_index + posLen
+        int kd = str.contains(kind, "STOP") ? 0 : str.contains(kind, "LIMIT") ? 2 : 1
+        box b1 = box.new(x0, math.max(e, sl), x1, math.min(e, sl), border_color = color.new(cDn, 30), bgcolor = color.new(cDn, 78))
+        box b2 = box.new(x0, math.max(e, t3), x1, math.min(e, t3), border_color = color.new(cUp, 30), bgcolor = color.new(cUp, 80))
+        line l0 = line.new(x0, e, x1, e, color = cBlue, width = 2)
+        line l1 = line.new(x0, t1, x1, t1, color = cUp, style = line.style_dotted)
+        line l2 = line.new(x0, t2, x1, t2, color = cUp, style = line.style_dotted)
+        f_lab(x0, t3, "TP3 " + str.tostring(r3, "#.#") + "R  " + f_p(t3), cUp)
+        f_lab(x0, t2, "TP2 " + f_p(t2), cUp)
+        f_lab(x0, t1, "TP1 " + f_p(t1), cUp)
+        f_lab(x0, sl, "SL " + f_p(sl), cDn)
+        string tx = head + (kd == 1 ? "" : " · chờ khớp")
+        label hd = label.new(x1, e, tx, style = label.style_label_left, color = color.new(d == 1 ? cUp : cDn, 15), textcolor = color.white, size = size.small)
+        P.push(Pos.new(d, e, sl, t1, t2, t3, kd == 1 ? 1 : 0, 0, bar_index + (kd == 0 ? 1 : len), kd, b1, b2, l0, l1, l2, hd, head))
+    else if showSet and showBad
+        label.new(bar_index, d == 1 ? low : high, tag + " " + side + " " + q + "\n✗ " + why, style = d == 1 ? label.style_label_up : label.style_label_down, color = color.new(color.gray, 60), textcolor = color.white, size = size.small)
     if valid
-        alert("ICT Gold Lab " + syminfo.ticker + " · Setup " + tag + " " + side + " " + q + " · " + kind + " " + f_p(e) + " · SL " + f_p(sl) + " · TP " + f_p(tp), alert.freq_once_per_bar_close)
-    valid ? str.format_time(time_close, "dd/MM HH:mm", VN) + " " + tag + " " + q + "\n" + kind + " " + f_p(e) + " · SL " + f_p(sl) + " · TP " + f_p(tp) : ""
+        alert("ICT Gold Lab " + syminfo.ticker + " · Setup " + tag + " " + side + " " + q + " · " + kind + " " + f_p(e) + " · SL " + f_p(sl) + " · TP1 " + f_p(t1) + " · TP2 " + f_p(t2) + " · TP3 " + f_p(t3), alert.freq_once_per_bar_close)
+    valid ? str.format_time(time_close, "dd/MM HH:mm", VN) + " " + tag + " " + side + " " + q + "\n" + kind + " " + f_p(e) + " · SL " + f_p(sl) + "\nTP1 " + f_p(t1) + " · TP2 " + f_p(t2) + " · TP3 " + f_p(t3) : ""
+
+f_close(Pos p, string res, color c) =>
+    p.b1.set_right(bar_index)
+    p.b2.set_right(bar_index)
+    p.l0.set_x2(bar_index)
+    p.l1.set_x2(bar_index)
+    p.l2.set_x2(bar_index)
+    p.hd.set_x(bar_index)
+    p.hd.set_text(p.txt + "\n" + res)
+    p.hd.set_color(c)
+    0
+
+// theo dõi các lệnh đang mở: khớp → TP1 → TP2 → TP3 / SL (cùng nến chạm cả SL và TP → tính SL)
+if barstate.isconfirmed and P.size() > 0
+    for i = P.size() - 1 to 0
+        Pos p = P.get(i)
+        bool done = false
+        if p.st == 0
+            bool fill = p.kind == 0 ? (p.d == 1 ? high >= p.e : low <= p.e) : (p.d == 1 ? low <= p.e : high >= p.e)
+            if fill
+                p.st := 1
+                p.hd.set_text(p.txt + "\nĐã khớp · đang chạy")
+            else if bar_index >= p.exp
+                f_close(p, "✗ không khớp → hủy lệnh", color.new(color.gray, 30))
+                done := true
+        if p.st == 1 and not done
+            if p.d == 1 ? low <= p.sl : high >= p.sl
+                f_close(p, p.hit > 0 ? "✗ SL sau TP" + str.tostring(p.hit) : "✗ SL (−1R)", color.new(cDn, 10))
+                done := true
+            else if p.d == 1 ? high >= p.t3 : low <= p.t3
+                f_close(p, "✓ TP3", color.new(cUp, 0))
+                done := true
+            else
+                int h = (p.d == 1 ? high >= p.t2 : low <= p.t2) ? 2 : (p.d == 1 ? high >= p.t1 : low <= p.t1) ? 1 : 0
+                if h > p.hit
+                    p.hit := h
+                    p.hd.set_text(p.txt + "\n✓ TP" + str.tostring(h) + " · đang chạy")
+                if bar_index >= p.b1.get_right() - 2
+                    int x2 = bar_index + 10
+                    p.b1.set_right(x2)
+                    p.b2.set_right(x2)
+                    p.l0.set_x2(x2)
+                    p.l1.set_x2(x2)
+                    p.l2.set_x2(x2)
+                    p.hd.set_x(x2)
+        if done
+            P.remove(i)
+    while P.size() > posMax
+        P.shift()
 
 f_mk(int d, float ext, float en, float rr) =>
     float sl0 = ext - d * 0.1 * atrC
@@ -404,7 +498,7 @@ f_doB(int d, float ext) =>
     bool valid = fMode == MA ? true : fMode == MG ? inWin and okT : okT and (inWin or isAct)
     string why = not okT ? "ngược D1/H1" : "ngoài giờ, thị trường chưa sôi động"
     string q = f_star(h1Tr == d) + f_star(d1Tr == d) + f_star((close - pdMid) * d < 0) + f_star(isAct) + f_star((close - e50) * d > 0)
-    f_sig(inWin ? "B" : "B ngoài giờ", d, valid, why, d == 1 ? "MUA NGAY" : "BÁN NGAY", close, sl, tp, 12, q)
+    f_sig("B", d, valid, why, d == 1 ? "MUA NGAY" : "BÁN NGAY", close, sl, tp, 12, q)
 f_doC(int d, float ext) =>
     float en = f_cEntry(d)
     string s = ""
